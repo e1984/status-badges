@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
@@ -9,8 +10,15 @@ const base = process.env.BASE_PATH ?? '/';
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
 let outDir = 'dist';
 
+/** Changes whenever any badge picture does */
+const badges = resolve(__dirname, 'public/badges');
+const hash = createHash('sha256');
+if (existsSync(badges)) for (const f of readdirSync(badges).sort()) hash.update(readFileSync(resolve(badges, f)));
+const artVersion = hash.digest('hex').slice(0, 8);
+
 export default defineConfig({
   base,
+  define: { __ART__: JSON.stringify(artVersion) },
   plugins: [
     react(),
     tailwindcss(),

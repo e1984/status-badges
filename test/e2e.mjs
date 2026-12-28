@@ -68,7 +68,7 @@ try {
   await btn(gm, 'Raise Exhaustion level').evaluate((b) => { b.click(); b.click(); });
   await has('t1', 'grappled,poisoned,exhaustion3,stunned,prone');
   await gm.getByText('Subtract 6 from its D20 Tests.').waitFor();
-  assert.ok(await room(() => window.room.items.some((i) => i.image?.url.endsWith('exhaustion-3.webp'))));
+  assert.ok(await room(() => window.room.items.some((i) => i.image?.url.includes('/exhaustion-3.webp?v='))));
   await btn(m, 'Grappled').click();
   await has('t1', 'poisoned,exhaustion3,stunned,prone');
   await until('stack closes up', () => room(() => window.room.items.find((i) => i.attachedTo === 't1').position.y < 172));
@@ -111,6 +111,10 @@ try {
   await until('re-stacked', async () => (await spots())[0][0] < before[0][0] - 50);
   assert.deepEqual((await spots()).map((s) => s.slice(2)), before.map((s) => s.slice(2)));
   step('badges move with a resized token, and keep their size and stay upright');
+
+  await room(() => window.staleArt('t2'));
+  await until('art refreshed', () => room(() => window.room.items.filter((i) => i.attachedTo === 't2').every((i) => /\?v=\w{8}$/.test(i.image.url))));
+  step('badges already on tokens switch to new artwork');
 
   await room(() => window.select('p1', ['t1']));
   await p1.getByText('ask the GM to let players').waitFor();

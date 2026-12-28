@@ -70,7 +70,7 @@ async function apply(tokenIds: string[], change: Change) {
       const scale = size / dpi;
       const had = badges.find((b) => b.active.id === active.id);
       if (!had) add.push(buildBadge(token, active, position, scale));
-      else if (had.active.level !== active.level || Math.abs(had.item.position.x - position.x) + Math.abs(had.item.position.y - position.y) > 0.5 || Math.abs(had.item.scale.x - scale) > 0.001 || had.item.rotation !== 0 || !had.item.disableAttachmentBehavior?.includes('ROTATION')) {
+      else if (had.active.level !== active.level || Math.abs(had.item.position.x - position.x) + Math.abs(had.item.position.y - position.y) > 0.5 || Math.abs(had.item.scale.x - scale) > 0.001 || (had.item as Image).image.url !== badgeUrl(had.active) || had.item.rotation !== 0 || !had.item.disableAttachmentBehavior?.includes('ROTATION')) {
         move.set(had.item.id, { position, scale, active, relevel: had.active.level !== active.level });
       }
     });
@@ -94,7 +94,10 @@ async function apply(tokenIds: string[], change: Change) {
         d.rotation = 0;
         d.disableAttachmentBehavior = UPRIGHT;
         // Re-stacking alone mustn't undo a level someone else just changed
-        if (!relevel) continue;
+        if (!relevel) {
+          d.image.url = badgeUrl(dataOf(d) ?? active);
+          continue;
+        }
         d.name = titleOf(active.id, active.level);
         d.image.url = badgeUrl(active);
         d.metadata[DATA_KEY] = { conditionId: active.id, level: active.level };

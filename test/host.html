@@ -72,6 +72,7 @@ addEventListener('message', (e) => {
 window.select = (key, ids) => { const c = clients[key]; c.selection = ids; emitTo('OBR_PLAYER_SUBSCRIBE', 'OBR_PLAYER_EVENT_CHANGE', { player: player(c) }, c); };
 window.setPermissions = (permissions) => { room.permissions = permissions; emitTo('OBR_ROOM_PERMISSIONS_SUBSCRIBE', 'OBR_ROOM_PERMISSIONS_EVENT_CHANGE', { permissions }); };
 window.forge = (data) => emitTo('b:io.github.e1984.status-badges/share', 'OBR_BROADCAST_MESSAGE_io.github.e1984.status-badges/share', { data, connectionId: 'c-p1' });
+window.staleArt = (id) => { room.items.filter((i) => i.attachedTo === id).forEach((i) => { i.image = { ...i.image, url: i.image.url.split('?')[0] }; }); changed(); };
 window.resize = (id, scale, rotation) => { const i = room.items.find((x) => x.id === id); i.scale = { x: scale, y: scale }; i.rotation = rotation; changed(); };
 window.open_ = (key, kind, url) => {
   const el = document.createElement('iframe');
