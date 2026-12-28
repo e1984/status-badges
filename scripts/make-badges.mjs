@@ -14,7 +14,7 @@ const STAND_INS = {
   blinded: 'EyeOff', charmed: 'Heart', deafened: 'EarOff', exhaustion: 'Hourglass', frightened: 'TriangleAlert', grappled: 'HandGrab', incapacitated: 'ZapOff', invisible: 'Ghost',
   paralyzed: 'Lock', petrified: 'Mountain', poisoned: 'Skull', prone: 'BedSingle', restrained: 'Link', stunned: 'Sparkles', unconscious: 'Moon',
 };
-const PX = 256, GLYPH = 150, INK = { r: 245, g: 247, b: 250 };
+const PX = 256, REACH = 94, LONGEST = 176, INK = { r: 245, g: 247, b: 250 };
 const out = `${root}public/badges`;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -36,10 +36,16 @@ async function silhouette(id) {
   let x0 = info.width, y0 = info.height, x1 = -1, y1 = -1;
   for (let i = 0; i < count; i++) if (mask[i] > 40) { const x = i % info.width, y = (i / info.width) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   if (x1 < 0) throw new Error(`art/${file} looks empty`);
+  // As big as fits the disc, judged by the shape's farthest point rather than its box
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  let far = 0;
+  for (let i = 0; i < count; i++) if (mask[i] > 40) far = Math.max(far, Math.hypot((i % info.width) - cx, ((i / info.width) | 0) - cy));
+  const zoom = Math.min(REACH / far, LONGEST / Math.max(x1 - x0 + 1, y1 - y0 + 1));
+  const width = Math.round((x1 - x0 + 1) * zoom), height = Math.round((y1 - y0 + 1) * zoom);
   const rgba = Buffer.alloc(count * 4);
   for (let i = 0; i < count; i++) rgba.set([INK.r, INK.g, INK.b, mask[i]], i * 4);
   const cut = await sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }).png().toBuffer();
-  return { real: !!file, glyph: await sharp(cut).resize(GLYPH, GLYPH, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer() };
+  return { real: !!file, glyph: await sharp(cut).resize(width, height, { fit: 'fill' }).png().toBuffer(), width, height };
 }
 
 const disc = (color) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}">
@@ -52,10 +58,9 @@ const pip = (n, color) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" w
 
 const waiting = [];
 await Promise.all(Object.entries(rings).map(async ([id, color]) => {
-  const { real, glyph } = await silhouette(id);
+  const { real, glyph, width, height } = await silhouette(id);
   if (!real) waiting.push(id);
-  const at = Math.round((PX - GLYPH) / 2);
-  const base = [{ input: glyph, left: at, top: at }];
+  const base = [{ input: glyph, left: Math.round((PX - width) / 2), top: Math.round((PX - height) / 2) }];
   const save = (name, layers) => sharp(disc(color)).composite(layers).webp({ quality: 92 }).toFile(`${out}/${name}.webp`);
   await save(id, base);
   if (id === 'exhaustion') for (let n = 1; n <= 6; n++) await save(`${id}-${n}`, [...base, { input: pip(n, color) }]);

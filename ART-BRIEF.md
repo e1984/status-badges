@@ -1,6 +1,6 @@
 # Status Badges: art brief
 
-The addon already works, using free stand-in icons (see `badge-preview.png`). This is the art that would replace them.
+All 16 symbols are in place (see `badge-preview.png`). This is the brief they follow, for any replacements.
 
 ## What to make
 
