@@ -1,4 +1,4 @@
-import OBR, { buildImage, buildLabel, isImage, type Image, type Item } from '@owlbear-rodeo/sdk';
+import OBR, { buildImage, buildLabel, isImage, type AttachmentBehavior, type Image, type Item } from '@owlbear-rodeo/sdk';
 import { clampLevel, isCondition, oneLine, titleOf, type ConditionId, type Ruleset } from '../data/conditions';
 import { badgeUrl, ID } from '../env';
 import { frameOf, layout, under, wrap } from './layout';
@@ -7,6 +7,8 @@ export const DATA_KEY = `${ID}/data`;
 const PIN_KEY = `${ID}/pin`;
 /** Badge pictures are this many pixels across, and fill one square at scale 1 */
 const PX = 256;
+/** Badges stay upright and in place when their token turns, as AC and HP bubbles do */
+const UPRIGHT: AttachmentBehavior[] = ['ROTATION'];
 
 export interface Active { id: ConditionId; level?: number }
 export interface TokenState { token: Image; active: Active[]; pinned: ConditionId[] }
@@ -54,7 +56,7 @@ async function apply(tokenIds: string[], change: Change) {
   const [items, dpi] = await Promise.all([OBR.scene.items.getItems(), OBR.scene.grid.getDpi()]);
   const add: Item[] = [];
   const remove: string[] = [];
-  const move = new Map<string, { position: Item['position']; scale: number; rotation: number; active: Active }>();
+  const move = new Map<string, { position: Item['position']; scale: number; active: Active }>();
 
   for (const token of items.filter((i): i is Image => tokenIds.includes(i.id) && isToken(i))) {
     const { badges, extra } = badgesOn(items, token.id);
@@ -68,8 +70,8 @@ async function apply(tokenIds: string[], change: Change) {
       const scale = size / dpi;
       const had = badges.find((b) => b.active.id === active.id);
       if (!had) add.push(buildBadge(token, active, position, scale));
-      else if (had.active.level !== active.level || Math.abs(had.item.position.x - position.x) + Math.abs(had.item.position.y - position.y) > 0.5 || Math.abs(had.item.scale.x - scale) > 0.001) {
-        move.set(had.item.id, { position, scale, rotation: token.rotation, active });
+      else if (had.active.level !== active.level || Math.abs(had.item.position.x - position.x) + Math.abs(had.item.position.y - position.y) > 0.5 || Math.abs(had.item.scale.x - scale) > 0.001 || had.item.rotation !== 0 || !had.item.disableAttachmentBehavior?.includes('ROTATION')) {
+        move.set(had.item.id, { position, scale, active });
       }
     });
 
@@ -86,10 +88,11 @@ async function apply(tokenIds: string[], change: Change) {
   if (move.size) {
     await OBR.scene.items.updateItems((i): i is Image => move.has(i.id), (drafts) => {
       for (const d of drafts) {
-        const { position, scale, rotation, active } = move.get(d.id)!;
+        const { position, scale, active } = move.get(d.id)!;
         d.position = position;
         d.scale = { x: scale, y: scale };
-        d.rotation = rotation;
+        d.rotation = 0;
+        d.disableAttachmentBehavior = UPRIGHT;
         d.name = titleOf(active.id, active.level);
         d.image.url = badgeUrl(active);
         d.metadata[DATA_KEY] = { conditionId: active.id, level: active.level };
@@ -105,7 +108,7 @@ function buildBadge(token: Image, active: Active, position: Item['position'], sc
     .description(`${titleOf(active.id, active.level)} on ${tokenName(token)}`)
     .position(position)
     .scale({ x: scale, y: scale })
-    .rotation(token.rotation)
+    .disableAttachmentBehavior(UPRIGHT)
     .attachedTo(token.id)
     .layer('ATTACHMENT')
     // Clicks go through to the token
@@ -127,6 +130,7 @@ function buildPin(token: Image, text: string, pin: Pin, position: Item['position
     .backgroundOpacity(0.92)
     .cornerRadius(dpi * 0.05)
     .pointerDirection('UP')
+    .disableAttachmentBehavior(UPRIGHT)
     .pointerWidth(dpi * 0.08)
     .pointerHeight(dpi * 0.06)
     .position(position)
@@ -157,3 +161,10 @@ export const setPinned = (tokenIds: string[], id: ConditionId, on: boolean, rule
   }));
 
 export const clearAll = (tokenIds: string[]) => apply(tokenIds, () => ({ active: [], pin: null }));
+
+/** Puts badges back in line after their token is resized, or after an update changes where they go */
+export async function tidy() {
+  const items = await OBR.scene.items.getItems((i) => dataOf(i) !== null);
+  const ids = [...new Set(items.flatMap((i) => i.attachedTo ?? []))];
+  if (ids.length) await apply(ids, (now) => now);
+}

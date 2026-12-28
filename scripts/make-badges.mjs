@@ -44,8 +44,8 @@ async function silhouette(id) {
 
 const disc = (color) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}">
   <defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter></defs>
-  <circle cx="128" cy="133" r="116" fill="#000" opacity=".55" filter="url(#s)"/>
-  <circle cx="128" cy="126" r="113" fill="#1E242B" stroke="${color}" stroke-width="13"/></svg>`);
+  <circle cx="128" cy="134" r="114" fill="#000" opacity=".55" filter="url(#s)"/>
+  <circle cx="128" cy="128" r="113" fill="#1E242B" stroke="${color}" stroke-width="13"/></svg>`);
 const DIGITS = ['M-7-14 L2-20 V20', 'M-11-11 C-9-24 12-23 10-8 C9 2-6 9-11 19 H12', 'M-11-19 H10 L-2-4 C14-5 14 19-1 19 Q-9 19-12 12', 'M5 20 V-20 L-13 8 H13', 'M10-19 H-8 L-10-1 C2-9 13-2 12 8 C11 21-8 22-12 11', 'M8-20 C-6-13-12-2-11 8 A11 11 0 1 0 0-3 Q-8-3-11 6'];
 // Drawn as strokes, so the build needs no fonts
 const pip = (n, color) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${PX}" height="${PX}"><circle cx="196" cy="196" r="46" fill="#F5F7FA" stroke="${color}" stroke-width="9"/><path transform="translate(196 196) scale(1.15)" d="${DIGITS[n - 1]}" fill="none" stroke="#1E242B" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
@@ -55,7 +55,7 @@ await Promise.all(Object.entries(rings).map(async ([id, color]) => {
   const { real, glyph } = await silhouette(id);
   if (!real) waiting.push(id);
   const at = Math.round((PX - GLYPH) / 2);
-  const base = [{ input: glyph, left: at, top: at - 2 }];
+  const base = [{ input: glyph, left: at, top: at }];
   const save = (name, layers) => sharp(disc(color)).composite(layers).webp({ quality: 92 }).toFile(`${out}/${name}.webp`);
   await save(id, base);
   if (id === 'exhaustion') for (let n = 1; n <= 6; n++) await save(`${id}-${n}`, [...base, { input: pip(n, color) }]);

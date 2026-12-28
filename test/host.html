@@ -13,21 +13,29 @@ const clients = {
 };
 const token = (id, name, x, y, squares, color, layer = 'CHARACTER') => ({ id, type: 'IMAGE', layer, name, visible: true, locked: false, position: { x, y }, rotation: 0, scale: { x: 1, y: 1 }, zIndex: 0, metadata: {}, createdUserId: 'u-gm', color,
   image: { width: 400 * squares, height: 400 * squares, mime: 'image/png', url: '' }, grid: { dpi: 400, offset: { x: 200 * squares, y: 200 * squares } }, text: { plainText: '' }, textItemType: 'LABEL' });
-const room = window.room = { items: [token('t1', 'Goblin', 225, 225, 1, '#5d7a3a'), token('t2', 'Ogre', 450, 450, 2, '#8a5a44'), token('t3', 'Rowan', 525, 75, 1, '#46608a'), token('map', 'Barrel', 75, 75, 1, '#765', 'PROP')], toasts: [], permissions: [], menus: {}, clients };
+const room = window.room = { items: [token('t1', 'Goblin', 225, 225, 0.94, '#5d7a3a'), token('t2', 'Ogre', 450, 450, 2, '#8a5a44'), token('t3', 'Rowan', 525, 75, 1, '#46608a'), token('map', 'Barrel', 75, 75, 1, '#765', 'PROP')], toasts: [], permissions: [], menus: {}, clients };
 const frames = [];
 const ref = btoa(`${location.origin} room1`);
 const post = (f, id, data) => f.win.postMessage({ id, data: structuredClone(data) }, new URL(EXT).origin);
 const emitTo = (sub, id, data, who) => frames.filter((f) => f.subs.has(sub) && (!who || f.client === who)).forEach((f) => post(f, id, data));
 const player = (c) => ({ ...c, color: '#fff', syncView: false, metadata: {} });
 function draw() {
-  map.replaceChildren(...room.items.map((i) => {
+  // What the Stat Bubbles extension draws, to judge the two together
+  const stats = (i) => {
+    if (i.layer !== 'CHARACTER') return [];
+    const w = i.image.width * (150 / i.grid.dpi) * i.scale.x, right = i.position.x + w / 2, bottom = i.position.y + w / 2;
+    const make = (css, text) => { const el = document.createElement('div'); el.textContent = text; el.style.cssText = `box-sizing:border-box;color:#fff;text-align:center;font:22px Roboto,sans-serif;${css}`; return el; };
+    return [make(`left:${right - w + 2}px;top:${bottom - 22}px;width:${w - 4}px;height:20px;line-height:20px;border-radius:10px;background:#e33c`, '38/38'), make(`left:${right - 32}px;top:${bottom - 54}px;width:30px;height:30px;line-height:30px;border-radius:50%;background:#6495ed99`, '16')];
+  };
+  map.replaceChildren(...room.items.flatMap((i) => [one(i), ...stats(i)]));
+}
+function one(i) {
     const el = document.createElement(i.type === 'LABEL' ? 'div' : i.image.url ? 'img' : 'div');
     if (i.type === 'LABEL') { el.className = 'label'; el.textContent = i.text.plainText; el.style.left = i.position.x + 'px'; el.style.top = i.position.y + 8 + 'px'; el.style.fontSize = '12px'; return el; }
     const k = (150 / i.grid.dpi) * i.scale.x, w = i.image.width * k;
     Object.assign(el.style, { width: w + 'px', height: w + 'px', left: i.position.x - w / 2 + 'px', top: i.position.y - w / 2 + 'px', transform: `rotate(${i.rotation}deg)` });
     if (i.image.url) el.src = i.image.url; else Object.assign(el.style, { background: `radial-gradient(circle at 50% 40%, #e8c9a0 22%, ${i.color} 23%)`, borderRadius: '50%', boxShadow: '0 0 0 3px #111 inset' });
     return el;
-  }));
 }
 const changed = () => (draw(), emitTo('OBR_SCENE_ITEMS_SUBSCRIBE', 'OBR_SCENE_ITEMS_EVENT_CHANGE', { items: room.items }), {});
 const need = (f, p) => { if (f.client.role !== 'GM' && !room.permissions.includes(p)) throw new Error('no ' + p); };
@@ -64,6 +72,7 @@ addEventListener('message', (e) => {
 window.select = (key, ids) => { const c = clients[key]; c.selection = ids; emitTo('OBR_PLAYER_SUBSCRIBE', 'OBR_PLAYER_EVENT_CHANGE', { player: player(c) }, c); };
 window.setPermissions = (permissions) => { room.permissions = permissions; emitTo('OBR_ROOM_PERMISSIONS_SUBSCRIBE', 'OBR_ROOM_PERMISSIONS_EVENT_CHANGE', { permissions }); };
 window.forge = (data) => emitTo('b:io.github.e1984.status-badges/share', 'OBR_BROADCAST_MESSAGE_io.github.e1984.status-badges/share', { data, connectionId: 'c-p1' });
+window.resize = (id, scale, rotation) => { const i = room.items.find((x) => x.id === id); i.scale = { x: scale, y: scale }; i.rotation = rotation; changed(); };
 window.open_ = (key, kind, url) => {
   const el = document.createElement('iframe');
   el.className = kind; el.name = `${key}-${kind}`;

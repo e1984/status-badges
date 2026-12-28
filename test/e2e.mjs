@@ -55,7 +55,8 @@ try {
   await m.getByText('Disadvantage on attacks against anyone but the grappler.').waitFor();
   const badge = await room(() => window.room.items.find((i) => i.attachedTo === 't1'));
   assert.ok(badge.layer === 'ATTACHMENT' && badge.locked && badge.disableHit && badge.image.url.startsWith('http'));
-  assert.deepEqual([badge.position, badge.scale.x], [{ x: 279, y: 171 }, 0.28]);
+  assert.ok(Math.abs(badge.position.x - (225 + 70.5 - 17)) < 0.01 && Math.abs(badge.position.y - (225 - 70.5 + 17)) < 0.01, JSON.stringify(badge.position));
+  await shot('one', '#map');
   await btn(m, 'Compare Grappled with 2014').click();
   await m.getByText('Changed in 2024: It now has').waitFor();
   await shot('menu', 'iframe[name="gm-menu"]');
@@ -71,7 +72,7 @@ try {
   assert.ok(await room(() => window.room.items.some((i) => i.image?.url.endsWith('exhaustion-3.webp'))));
   await btn(m, 'Grappled').click();
   await has('t1', 'poisoned,exhaustion3,stunned,prone');
-  await until('stack closes up', () => room(() => window.room.items.find((i) => i.attachedTo === 't1').position.y === 171));
+  await until('stack closes up', () => room(() => window.room.items.find((i) => i.attachedTo === 't1').position.y < 172));
   await shot('panel', 'iframe[name="gm-pop"]');
   step('quick clicks all land, Exhaustion counts levels, and the stack closes up after a removal');
 
@@ -104,6 +105,13 @@ try {
   await btn(m, 'Remove Restrained').click();
   await until('unpinned', () => room(() => !window.room.items.some((i) => i.type === 'LABEL')));
   step('a rule pins to the map and goes when its condition does');
+
+  const spots = () => room(() => window.room.items.filter((i) => i.attachedTo === 't2').map((i) => [i.position.x, i.position.y, i.rotation, i.scale.x]));
+  const before = await spots();
+  await room(() => window.resize('t2', 0.5, 90));
+  await until('re-stacked', async () => (await spots())[0][0] < before[0][0] - 50);
+  assert.deepEqual((await spots()).map((s) => s.slice(2)), before.map((s) => s.slice(2)));
+  step('badges move with a resized token, and keep their size and stay upright');
 
   await room(() => window.select('p1', ['t1']));
   await p1.getByText('ask the GM to let players').waitFor();

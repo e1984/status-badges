@@ -1,6 +1,6 @@
 import type { Image, Vector2 } from '@owlbear-rodeo/sdk';
 
-export interface Frame { center: Vector2; width: number; height: number; rotation: number }
+export interface Frame { center: Vector2; width: number; height: number }
 export interface Slot { position: Vector2; size: number }
 
 const turn = ({ x, y }: Vector2, degrees: number): Vector2 => {
@@ -17,42 +17,46 @@ export function frameOf(token: Pick<Image, 'position' | 'rotation' | 'scale' | '
     center: { x: token.position.x + off.x, y: token.position.y + off.y },
     width: Math.abs(width * unit * token.scale.x),
     height: Math.abs(height * unit * token.scale.y),
-    rotation: token.rotation,
   };
 }
 
+/** How much of a badge picture is badge; the rest is room for its shadow */
+export const DISC = 239 / 256;
+
 /**
- * Badges run clockwise around the token's edge from the top right, so the middle stays clear.
- * They are 28% of a square, and only shrink when a small token has more than fit.
+ * Matches the look of the popular Stat Bubbles extension: badges are the size of its AC bubble and share its column.
+ * They fill the right side above AC, then the left side, then the top. The AC, temporary HP and health bar
+ * at the bottom stay clear. Badges shrink only when a token has more than fit.
  */
-export function layout(frame: Frame, count: number, dpi: number): Slot[] {
-  const { width: w, height: h } = frame;
-  let size = Math.min(dpi, w, h) * 0.28;
-  if (Math.min(w, h) < dpi) size = Math.max(size, dpi * 0.18);
-  let cols = 2, rows = 2;
+export function layout({ center, width: w, height: h }: Frame, count: number, dpi: number): Slot[] {
+  const unit = dpi / 150;
+  const edge = 2 * unit, gap = 3 * unit, bubble = 30 * unit;
+  // On tokens under about half a square, bubbles cover everything anyway
+  const roomy = Math.min(w, h) >= dpi * 0.6;
+  let d = Math.min(bubble, Math.min(w, h) * 0.4);
   for (;;) {
-    const gap = size * 1.06;
-    cols = Math.max(2, Math.floor((w - size) / gap) + 1);
-    rows = Math.max(2, Math.floor((h - size) / gap) + 1);
-    if (2 * (cols + rows) - 4 >= count) break;
-    size *= 0.92;
+    const inset = d / 2 + edge;
+    const last = roomy ? h - 39 * unit : h - inset;
+    const drop = last - inset;
+    const left = Math.max(1, Math.floor(drop / (d + gap)));
+    // The right column's last place belongs to AC
+    const beside = roomy ? (d + bubble) / 2 + edge : 0;
+    let right = left;
+    while (right > 1 && drop / right < beside) right--;
+    const across = Math.max(1, Math.floor((w - 2 * inset) / (d + gap)));
+    const spots: [number, number][] = [];
+    for (let r = 0; r < right + (roomy ? 0 : 1); r++) spots.push([w - inset, inset + (r * drop) / right]);
+    for (let r = 0; r <= left; r++) spots.push([inset, inset + (r * drop) / left]);
+    for (let c = across - 1; c > 0; c--) spots.push([inset + (c * (w - 2 * inset)) / across, inset]);
+    if (spots.length >= count) {
+      return spots.slice(0, count).map(([x, y]) => ({ size: d / DISC, position: { x: center.x - w / 2 + x, y: center.y - h / 2 + y } }));
+    }
+    d *= 0.95;
   }
-  const ring: [number, number][] = [];
-  for (let r = 0; r < rows; r++) ring.push([cols - 1, r]);
-  for (let c = cols - 2; c >= 0; c--) ring.push([c, rows - 1]);
-  for (let r = rows - 2; r >= 0; r--) ring.push([0, r]);
-  for (let c = 1; c < cols - 1; c++) ring.push([c, 0]);
-  return ring.slice(0, count).map(([c, r]) => {
-    const at = turn({ x: -w / 2 + size / 2 + (c * (w - size)) / (cols - 1), y: -h / 2 + size / 2 + (r * (h - size)) / (rows - 1) }, frame.rotation);
-    return { size, position: { x: frame.center.x + at.x, y: frame.center.y + at.y } };
-  });
 }
 
 /** Middle of the token's bottom edge */
-export const under = (f: Frame): Vector2 => {
-  const at = turn({ x: 0, y: f.height / 2 }, f.rotation);
-  return { x: f.center.x + at.x, y: f.center.y + at.y };
-};
+export const under = (f: Frame): Vector2 => ({ x: f.center.x, y: f.center.y + f.height / 2 });
 
 export function wrap(text: string, max = 44): string {
   const lines = [''];
