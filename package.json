@@ -1,0 +1,32 @@
+{
+  "name": "status-badges",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "badges": "node scripts/make-badges.mjs",
+    "dev": "npm run badges && vite",
+    "build": "npm run badges && tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:e2e": "node test/e2e.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^6.0.1",
+    "@owlbear-rodeo/sdk": "^3.1.0",
+    "lucide-react": "^1.96.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  }
+}

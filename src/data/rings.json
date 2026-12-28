@@ -1,0 +1,7 @@
+{
+  "blinded": "#8E7DBE", "charmed": "#8E7DBE", "deafened": "#8E7DBE", "frightened": "#8E7DBE",
+  "grappled": "#E09F3E", "prone": "#E09F3E", "restrained": "#E09F3E",
+  "paralyzed": "#D1495B", "petrified": "#D1495B", "stunned": "#D1495B",
+  "exhaustion": "#E5383B", "incapacitated": "#E5383B", "unconscious": "#E5383B",
+  "poisoned": "#52B788", "invisible": "#64B5F6"
+}

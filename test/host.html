@@ -1,0 +1,78 @@
+<!doctype html><meta charset="utf-8"><title>Stand-in Owlbear room</title>
+<style>
+body{margin:0;background:#333;display:flex;gap:12px;font:14px sans-serif}iframe{border:0;border-radius:10px;background:#222}iframe.pop{width:320px;height:620px}iframe.menu{width:260px;height:360px}iframe.bg{display:none}
+#map{position:relative;width:640px;height:620px;overflow:hidden;background:linear-gradient(#0003 1px,transparent 1px) 0 0/150px 150px,linear-gradient(90deg,#0003 1px,transparent 1px) 0 0/150px 150px,linear-gradient(100deg,#c9b083 50%,#3f4a3c 50%)}
+#map>*{position:absolute;transform-origin:center}#map .label{background:#1e242beb;color:#f5f7fa;white-space:pre;border-radius:7px;padding:7px;font-size:16px;transform:translateX(-50%)}
+</style><div id="map"></div>
+<script>
+// A minimal stand-in for Owlbear Rodeo: speaks the SDK's postMessage protocol for a GM and a player at once.
+const EXT = new URLSearchParams(location.search).get('ext');
+const clients = {
+  gm: { connectionId: 'c-gm', id: 'u-gm', name: 'Greta', role: 'GM', selection: [] },
+  p1: { connectionId: 'c-p1', id: 'u-p1', name: 'Pip', role: 'PLAYER', selection: [] },
+};
+const token = (id, name, x, y, squares, color, layer = 'CHARACTER') => ({ id, type: 'IMAGE', layer, name, visible: true, locked: false, position: { x, y }, rotation: 0, scale: { x: 1, y: 1 }, zIndex: 0, metadata: {}, createdUserId: 'u-gm', color,
+  image: { width: 400 * squares, height: 400 * squares, mime: 'image/png', url: '' }, grid: { dpi: 400, offset: { x: 200 * squares, y: 200 * squares } }, text: { plainText: '' }, textItemType: 'LABEL' });
+const room = window.room = { items: [token('t1', 'Goblin', 225, 225, 1, '#5d7a3a'), token('t2', 'Ogre', 450, 450, 2, '#8a5a44'), token('t3', 'Rowan', 525, 75, 1, '#46608a'), token('map', 'Barrel', 75, 75, 1, '#765', 'PROP')], toasts: [], permissions: [], menus: {}, clients };
+const frames = [];
+const ref = btoa(`${location.origin} room1`);
+const post = (f, id, data) => f.win.postMessage({ id, data: structuredClone(data) }, new URL(EXT).origin);
+const emitTo = (sub, id, data, who) => frames.filter((f) => f.subs.has(sub) && (!who || f.client === who)).forEach((f) => post(f, id, data));
+const player = (c) => ({ ...c, color: '#fff', syncView: false, metadata: {} });
+function draw() {
+  map.replaceChildren(...room.items.map((i) => {
+    const el = document.createElement(i.type === 'LABEL' ? 'div' : i.image.url ? 'img' : 'div');
+    if (i.type === 'LABEL') { el.className = 'label'; el.textContent = i.text.plainText; el.style.left = i.position.x + 'px'; el.style.top = i.position.y + 8 + 'px'; el.style.fontSize = '12px'; return el; }
+    const k = (150 / i.grid.dpi) * i.scale.x, w = i.image.width * k;
+    Object.assign(el.style, { width: w + 'px', height: w + 'px', left: i.position.x - w / 2 + 'px', top: i.position.y - w / 2 + 'px', transform: `rotate(${i.rotation}deg)` });
+    if (i.image.url) el.src = i.image.url; else Object.assign(el.style, { background: `radial-gradient(circle at 50% 40%, #e8c9a0 22%, ${i.color} 23%)`, borderRadius: '50%', boxShadow: '0 0 0 3px #111 inset' });
+    return el;
+  }));
+}
+const changed = () => (draw(), emitTo('OBR_SCENE_ITEMS_SUBSCRIBE', 'OBR_SCENE_ITEMS_EVENT_CHANGE', { items: room.items }), {});
+const need = (f, p) => { if (f.client.role !== 'GM' && !room.permissions.includes(p)) throw new Error('no ' + p); };
+const api = {
+  OBR_PLAYER_GET_ROLE: (_, f) => ({ role: f.client.role }),
+  OBR_PLAYER_GET_SELECTION: (_, f) => ({ selection: f.client.selection }),
+  OBR_ROOM_GET_PERMISSIONS: () => ({ permissions: room.permissions }),
+  OBR_BROADCAST_SEND_MESSAGE: ({ channel, data }, f) => (frames.filter((x) => x.subs.has('b:' + channel)).forEach((x) => post(x, `OBR_BROADCAST_MESSAGE_${channel}`, { data, connectionId: f.client.connectionId })), {}),
+  OBR_NOTIFICATION_SHOW: ({ message, variant }, f) => (room.toasts.push([f.client.name, variant, message]), { id: 'n' }),
+  OBR_CONTEXT_MENU_CREATE: (d, f) => ((room.menus[f.client.name] = d), {}),
+  OBR_SCENE_GRID_GET_DPI: () => ({ dpi: 150 }),
+  OBR_SCENE_IS_READY: () => ({ ready: true }),
+  OBR_SCENE_ITEMS_GET_ALL_ITEMS: () => ({ items: room.items }),
+  OBR_SCENE_ITEMS_ADD_ITEMS: ({ items }, f) => (items.forEach((i) => need(f, i.layer + '_CREATE')), room.items.push(...items), changed()),
+  OBR_SCENE_ITEMS_UPDATE_ITEMS: ({ updates }, f) => {
+    updates.forEach((u) => { const i = room.items.find((x) => x.id === u.id); need(f, i.layer + '_UPDATE'); Object.assign(i, u); });
+    return changed();
+  },
+  OBR_SCENE_ITEMS_DELETE_ITEMS: ({ ids }, f) => (room.items.filter((i) => ids.includes(i.id)).forEach((i) => need(f, i.layer + '_DELETE')), (room.items = room.items.filter((i) => !ids.includes(i.id))), changed()),
+};
+addEventListener('message', (e) => {
+  const f = frames.find((x) => x.win === e.source);
+  if (!f) return;
+  const { id, data, nonce } = e.data;
+  if (id === 'OBR_BROADCAST_SUBSCRIBE') return f.subs.add('b:' + data.channel);
+  if (id.includes('UNSUBSCRIBE')) return;
+  if (id.endsWith('_SUBSCRIBE')) return f.subs.add(id);
+  if (!api[id]) return console.error('UNHANDLED ' + id);
+  setTimeout(() => {
+    try { post(f, `${id}_RESPONSE${nonce}`, api[id](data, f)); }
+    catch (err) { post(f, `${id}_ERROR${nonce}`, { message: err.message }); }
+  }, 5 + Math.random() * 15);
+});
+window.select = (key, ids) => { const c = clients[key]; c.selection = ids; emitTo('OBR_PLAYER_SUBSCRIBE', 'OBR_PLAYER_EVENT_CHANGE', { player: player(c) }, c); };
+window.setPermissions = (permissions) => { room.permissions = permissions; emitTo('OBR_ROOM_PERMISSIONS_SUBSCRIBE', 'OBR_ROOM_PERMISSIONS_EVENT_CHANGE', { permissions }); };
+window.forge = (data) => emitTo('b:io.github.e1984.status-badges/share', 'OBR_BROADCAST_MESSAGE_io.github.e1984.status-badges/share', { data, connectionId: 'c-p1' });
+window.open_ = (key, kind, url) => {
+  const el = document.createElement('iframe');
+  el.className = kind; el.name = `${key}-${kind}`;
+  document.body.append(el);
+  const f = { client: clients[key], win: el.contentWindow, subs: new Set() };
+  frames.push(f);
+  el.onload = () => post(f, 'OBR_READY', { ref: 'r', userId: f.client.id });
+  const u = new URL(url); u.searchParams.set('obrref', ref); el.src = u;
+};
+draw();
+for (const k of ['gm', 'p1']) { open_(k, 'bg', `${EXT}/background.html`); open_(k, 'pop', `${EXT}/`); }
+</script>
