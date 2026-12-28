@@ -65,8 +65,7 @@ try {
   await btn(gm, 'Remove Grappled').waitFor();
   for (const c of ['Poisoned', 'Exhaustion', 'Stunned', 'Prone']) await btn(m, c).click();
   await has('t1', 'grappled,poisoned,exhaustion1,stunned,prone');
-  await btn(gm, 'Raise Exhaustion level').click();
-  await btn(gm, 'Raise Exhaustion level').click();
+  await btn(gm, 'Raise Exhaustion level').evaluate((b) => { b.click(); b.click(); });
   await has('t1', 'grappled,poisoned,exhaustion3,stunned,prone');
   await gm.getByText('Subtract 6 from its D20 Tests.').waitFor();
   assert.ok(await room(() => window.room.items.some((i) => i.image?.url.endsWith('exhaustion-3.webp'))));

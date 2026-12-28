@@ -9,7 +9,7 @@ interface Props {
   ruleset: Ruleset;
   onShare: () => void;
   onRemove?: () => void;
-  onLevel?: (level: number) => void;
+  onStep?: (by: 1 | -1) => void;
   pinned?: boolean;
   onPin?: () => void;
 }
@@ -30,7 +30,7 @@ function Rules({ id, level, ruleset }: Pick<Props, 'id' | 'level' | 'ruleset'>) 
   );
 }
 
-export function RuleCard({ id, level, ruleset, onShare, onRemove, onLevel, pinned, onPin }: Props) {
+export function RuleCard({ id, level, ruleset, onShare, onRemove, onStep, pinned, onPin }: Props) {
   const [compare, setCompare] = useState(false);
   const def = condition(id);
   const other: Ruleset = ruleset === '2024' ? '2014' : '2024';
@@ -40,10 +40,10 @@ export function RuleCard({ id, level, ruleset, onShare, onRemove, onLevel, pinne
       <header className="mb-1.5 flex items-center gap-2">
         <img src={badgeUrl({ id, level })} alt="" className="size-8" />
         <h2 className="min-w-0 flex-1 text-[15px] font-semibold">{title}</h2>
-        {onLevel && level && (
+        {onStep && level && (
           <span className="flex items-center">
-            <button className="act" aria-label="Lower Exhaustion level" onClick={() => onLevel(level - 1)}><Minus size={15} /></button>
-            <button className="act" aria-label="Raise Exhaustion level" disabled={level >= MAX_LEVEL} onClick={() => onLevel(level + 1)}><Plus size={15} /></button>
+            <button className="act" aria-label="Lower Exhaustion level" onClick={() => onStep(-1)}><Minus size={15} /></button>
+            <button className="act" aria-label="Raise Exhaustion level" disabled={level >= MAX_LEVEL} onClick={() => onStep(1)}><Plus size={15} /></button>
           </span>
         )}
         {onRemove && <button className="act" aria-label={`Remove ${def.name}`} onClick={onRemove}><X size={15} /></button>}

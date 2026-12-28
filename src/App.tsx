@@ -4,7 +4,7 @@ import { ConditionPicker } from './components/ConditionPicker';
 import { RuleCard } from './components/RuleCard';
 import { CONDITIONS, type ConditionId, type Ruleset } from './data/conditions';
 import { badgeUrl } from './env';
-import { clearAll, setCondition, setLevel, setPinned, tokenName, type Active, type TokenState } from './obr/badgeManager';
+import { clearAll, setCondition, setPinned, stepLevel, tokenName, type Active, type TokenState } from './obr/badgeManager';
 import { shareRule } from './obr/broadcast';
 import { useRights, useRun, useRuleset, useTokens } from './useRoom';
 
@@ -26,7 +26,7 @@ export function App({ menu }: { menu: boolean }) {
     return (
       <RuleCard key={id} id={id} level={level} ruleset={ruleset} onShare={() => run(() => shareRule(id, ruleset, level))}
         onRemove={on && edit ? () => run(() => setCondition(target, id, false)) : undefined}
-        onLevel={on && edit && id === 'exhaustion' ? (l) => run(() => setLevel(target, l)) : undefined}
+        onStep={on && edit && id === 'exhaustion' ? (by) => run(() => stepLevel(target, by)) : undefined}
         pinned={pinned} onPin={on && isGM ? () => run(() => setPinned(target, id, !pinned, ruleset)) : undefined} />
     );
   };

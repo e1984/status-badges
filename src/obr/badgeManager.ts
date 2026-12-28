@@ -56,7 +56,7 @@ async function apply(tokenIds: string[], change: Change) {
   const [items, dpi] = await Promise.all([OBR.scene.items.getItems(), OBR.scene.grid.getDpi()]);
   const add: Item[] = [];
   const remove: string[] = [];
-  const move = new Map<string, { position: Item['position']; scale: number; active: Active }>();
+  const move = new Map<string, { position: Item['position']; scale: number; active: Active; relevel: boolean }>();
 
   for (const token of items.filter((i): i is Image => tokenIds.includes(i.id) && isToken(i))) {
     const { badges, extra } = badgesOn(items, token.id);
@@ -71,7 +71,7 @@ async function apply(tokenIds: string[], change: Change) {
       const had = badges.find((b) => b.active.id === active.id);
       if (!had) add.push(buildBadge(token, active, position, scale));
       else if (had.active.level !== active.level || Math.abs(had.item.position.x - position.x) + Math.abs(had.item.position.y - position.y) > 0.5 || Math.abs(had.item.scale.x - scale) > 0.001 || had.item.rotation !== 0 || !had.item.disableAttachmentBehavior?.includes('ROTATION')) {
-        move.set(had.item.id, { position, scale, active });
+        move.set(had.item.id, { position, scale, active, relevel: had.active.level !== active.level });
       }
     });
 
@@ -88,11 +88,13 @@ async function apply(tokenIds: string[], change: Change) {
   if (move.size) {
     await OBR.scene.items.updateItems((i): i is Image => move.has(i.id), (drafts) => {
       for (const d of drafts) {
-        const { position, scale, active } = move.get(d.id)!;
+        const { position, scale, active, relevel } = move.get(d.id)!;
         d.position = position;
         d.scale = { x: scale, y: scale };
         d.rotation = 0;
         d.disableAttachmentBehavior = UPRIGHT;
+        // Re-stacking alone mustn't undo a level someone else just changed
+        if (!relevel) continue;
         d.name = titleOf(active.id, active.level);
         d.image.url = badgeUrl(active);
         d.metadata[DATA_KEY] = { conditionId: active.id, level: active.level };
@@ -149,10 +151,12 @@ export const setCondition = (tokenIds: string[], id: ConditionId, on: boolean) =
     return { active: active.some((a) => a.id === id) ? active : [...active, id === 'exhaustion' ? { id, level: 1 } : { id }], pin };
   });
 
-/** Level 0 removes Exhaustion */
-export const setLevel = (tokenIds: string[], level: number) =>
-  level < 1 ? setCondition(tokenIds, 'exhaustion', false)
-    : apply(tokenIds, ({ active, pin }) => ({ active: active.map((a) => (a.id === 'exhaustion' ? { ...a, level: clampLevel(level) } : a)), pin }));
+/** Steps from the level on the map, not the one on screen, so quick clicks all count. Below 1 removes it. */
+export const stepLevel = (tokenIds: string[], by: 1 | -1) =>
+  apply(tokenIds, ({ active, pin }) => ({
+    active: active.flatMap((a) => (a.id !== 'exhaustion' ? [a] : a.level! + by < 1 ? [] : [{ ...a, level: clampLevel(a.level! + by) }])),
+    pin,
+  }));
 
 export const setPinned = (tokenIds: string[], id: ConditionId, on: boolean, ruleset: Ruleset) =>
   apply(tokenIds, ({ active, pin }) => ({
