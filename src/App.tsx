@@ -2,53 +2,70 @@ import { useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ConditionPicker } from './components/ConditionPicker';
 import { RuleCard } from './components/RuleCard';
+import { StatsEditor } from './components/StatsEditor';
 import { CONDITIONS, type ConditionId, type Ruleset } from './data/conditions';
 import { badgeUrl } from './env';
-import { clearAll, setCondition, setPinned, stepLevel, tokenName, type Active, type TokenState } from './obr/badgeManager';
+import { setPinned, tokenName, type Active, type TokenState } from './obr/badgeManager';
 import { shareRule } from './obr/broadcast';
-import { useRights, useRun, useRuleset, useTokens } from './useRoom';
+import { allowed, perform, type Job } from './obr/jobs';
+import { useIsGM, useRun, useRuleset, useStatBubbles, useTokens } from './useRoom';
 
-export function App({ menu }: { menu: boolean }) {
+export function App({ view }: { view: 'panel' | 'menu' | 'stats' }) {
   const tokens = useTokens();
-  const { edit, isGM, loaded } = useRights();
+  const isGM = useIsGM();
+  const doubled = useStatBubbles() && isGM;
   const [ruleset, setRuleset] = useRuleset();
   const run = useRun();
   const ids = tokens.map((t) => t.token.id);
+  const job = (j: Job, on = ids) => run(() => perform(on, j));
+  const mayEdit = (t: TokenState) => isGM || allowed(t.token, { do: 'clear' });
+  const edit = tokens.some(mayEdit);
 
   const stateOf = (id: ConditionId) => {
     const n = tokens.filter((t) => t.active.some((a) => a.id === id)).length;
     return n === 0 ? false : n === tokens.length ? true : 'mixed' as const;
   };
-  const picker = <ConditionPicker stateOf={stateOf} disabled={!edit} onPick={(id) => run(() => setCondition(ids, id, stateOf(id) !== true))} />;
+  const picker = <ConditionPicker stateOf={stateOf} onPick={(id) => job({ do: 'condition', id, on: stateOf(id) !== true })} />;
   const card = ({ id, level }: Active, on?: TokenState) => {
     const target = on ? [on.token.id] : [];
     const pinned = on?.pinned.includes(id);
     return (
       <RuleCard key={id} id={id} level={level} ruleset={ruleset} onShare={() => run(() => shareRule(id, ruleset, level))}
-        onRemove={on && edit ? () => run(() => setCondition(target, id, false)) : undefined}
-        onStep={on && edit && id === 'exhaustion' ? (by) => run(() => stepLevel(target, by)) : undefined}
+        onRemove={on && mayEdit(on) ? () => job({ do: 'condition', id, on: false }, target) : undefined}
+        onStep={on && mayEdit(on) && id === 'exhaustion' ? (by) => job({ do: 'level', by }, target) : undefined}
         pinned={pinned} onPin={on && isGM ? () => run(() => setPinned(target, id, !pinned, ruleset)) : undefined} />
     );
   };
+  const title = tokens.length === 0 ? 'Conditions' : tokens.length === 1 ? tokenName(tokens[0].token) : `${tokens.length} tokens`;
+  const stats = tokens.length > 0 && <StatsEditor tokens={tokens} isGM={isGM} onJob={job} />;
 
+  if (view === 'stats') {
+    return (
+      <main className="space-y-2 p-2.5">
+        <h1 className="truncate text-sm font-semibold">{title}</h1>
+        {stats}
+      </main>
+    );
+  }
   return (
     <main className="space-y-2.5 p-2.5">
       <div className="flex items-center gap-2">
-        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{tokens.length === 0 ? 'Conditions' : tokens.length === 1 ? tokenName(tokens[0].token) : `${tokens.length} tokens`}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
         <RulesetSwitch value={ruleset} onChange={setRuleset} />
       </div>
-      {tokens.length > 0 && loaded && !edit && <p className="text-ash">To change badges, ask the GM to let players create, update and delete attachments.</p>}
-      {tokens.length > 0 && edit && (menu ? picker : <Fold title="Add or remove conditions">{picker}</Fold>)}
+      {view === 'panel' && doubled && <p className="rounded-lg border border-amber p-2">Stat Bubbles is still on in this room, so its health bars are showing. Turn it off and refresh the page to switch to these. Your numbers carry over.</p>}
+      {view === 'panel' && stats}
+      {tokens.length > 0 && !edit && <p className="text-ash">The GM has locked conditions here.</p>}
+      {edit && (view === 'menu' ? picker : <Fold title="Add or remove conditions">{picker}</Fold>)}
       {tokens.map((t) => (
         <section key={t.token.id} aria-label={tokenName(t.token)} className="space-y-2">
           {tokens.length > 1 && t.active.length > 0 && <h2 className="truncate font-semibold">{tokenName(t.token)}</h2>}
           {t.active.map((a) => card(a, t))}
         </section>
       ))}
-      {tokens.length > 0 && tokens.every((t) => !t.active.length) && !menu && <p className="text-ash">No conditions. Right-click a token to add some.</p>}
-      {edit && tokens.some((t) => t.active.length > 1) && <button className="act" onClick={() => run(() => clearAll(ids))}>Remove all conditions</button>}
+      {edit && tokens.some((t) => t.active.length > 1) && <button className="act" onClick={() => job({ do: 'clear' })}>Remove all conditions</button>}
       {tokens.length === 0 && <Lookup card={(id) => card({ id })} />}
-      {!menu && (
+      {view === 'panel' && (
         <footer className="border-t border-line pt-2 text-xs text-ash">
           Rules adapted from the System Reference Documents 5.1 and 5.2 by Wizards of the Coast LLC, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.
         </footer>

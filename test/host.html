@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><title>Stand-in Owlbear room</title>
 <style>
-body{margin:0;background:#333;display:flex;gap:12px;font:14px sans-serif}iframe{border:0;border-radius:10px;background:#222}iframe.pop{width:320px;height:620px}iframe.menu{width:260px;height:360px}iframe.bg{display:none}
+body{margin:0;background:#333;display:flex;gap:12px;font:14px sans-serif}iframe{border:0;border-radius:10px;background:#222}iframe.pop{width:320px;height:620px}iframe.menu,iframe.stats{width:250px;height:360px}iframe.bg{display:none}
 #map{position:relative;width:640px;height:620px;overflow:hidden;background:linear-gradient(#0003 1px,transparent 1px) 0 0/150px 150px,linear-gradient(90deg,#0003 1px,transparent 1px) 0 0/150px 150px,linear-gradient(100deg,#c9b083 50%,#3f4a3c 50%)}
 #map>*{position:absolute;transform-origin:center}#map .label{background:#1e242beb;color:#f5f7fa;white-space:pre;border-radius:7px;padding:7px;font-size:16px;transform:translateX(-50%)}
 </style><div id="map"></div>
@@ -13,24 +13,27 @@ const clients = {
 };
 const token = (id, name, x, y, squares, color, layer = 'CHARACTER') => ({ id, type: 'IMAGE', layer, name, visible: true, locked: false, position: { x, y }, rotation: 0, scale: { x: 1, y: 1 }, zIndex: 0, metadata: {}, createdUserId: 'u-gm', color,
   image: { width: 400 * squares, height: 400 * squares, mime: 'image/png', url: '' }, grid: { dpi: 400, offset: { x: 200 * squares, y: 200 * squares } }, text: { plainText: '' }, textItemType: 'LABEL' });
-const room = window.room = { items: [token('t1', 'Goblin', 225, 225, 0.94, '#5d7a3a'), token('t2', 'Ogre', 450, 450, 2, '#8a5a44'), token('t3', 'Rowan', 525, 75, 1, '#46608a'), token('map', 'Barrel', 75, 75, 1, '#765', 'PROP')], toasts: [], permissions: [], menus: {}, clients };
+const room = window.room = { guests: [], items: [token('t1', 'Goblin', 225, 225, 0.94, '#5d7a3a'), token('t2', 'Ogre', 450, 450, 2, '#8a5a44'), token('t3', 'Rowan', 525, 75, 1, '#46608a'), token('map', 'Barrel', 75, 75, 1, '#765', 'PROP')], toasts: [], permissions: [], menus: {}, clients };
 const frames = [];
 const ref = btoa(`${location.origin} room1`);
 const post = (f, id, data) => f.win.postMessage({ id, data: structuredClone(data) }, new URL(EXT).origin);
 const emitTo = (sub, id, data, who) => frames.filter((f) => f.subs.has(sub) && (!who || f.client === who)).forEach((f) => post(f, id, data));
 const player = (c) => ({ ...c, color: '#fff', syncView: false, metadata: {} });
-function draw() {
-  // What the Stat Bubbles extension draws, to judge the two together
-  const stats = (i) => {
-    if (i.layer !== 'CHARACTER') return [];
-    const w = i.image.width * (150 / i.grid.dpi) * i.scale.x, right = i.position.x + w / 2, bottom = i.position.y + w / 2;
-    const make = (css, text) => { const el = document.createElement('div'); el.textContent = text; el.style.cssText = `box-sizing:border-box;color:#fff;text-align:center;font:22px Roboto,sans-serif;${css}`; return el; };
-    return [make(`left:${right - w + 2}px;top:${bottom - 22}px;width:${w - 4}px;height:20px;line-height:20px;border-radius:10px;background:#e33c`, '38/38'), make(`left:${right - 32}px;top:${bottom - 54}px;width:30px;height:30px;line-height:30px;border-radius:50%;background:#6495ed99`, '16')];
-  };
-  map.replaceChildren(...room.items.flatMap((i) => [one(i), ...stats(i)]));
-}
+let viewer = 'gm';
+const local = (window.local = { gm: [], p1: [] });
+const css = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
+// The map as one person sees it: shared items, then what their own copy of the extension draws over them
+function draw() { map.replaceChildren(...[...room.items, ...[...local[viewer]].sort((a, b) => (a.type === 'TEXT') - (b.type === 'TEXT') || a.zIndex - b.zIndex)].map(one)); }
+window.viewAs = (key) => { viewer = key; draw(); };
 function one(i) {
-    const el = document.createElement(i.type === 'LABEL' ? 'div' : i.image.url ? 'img' : 'div');
+    if (i.type === 'CURVE') {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      p.setAttribute('points', i.points.map((q) => `${q.x},${q.y}`).join(' ')); p.setAttribute('fill', css(i.style.fillColor, i.style.fillOpacity)); p.setAttribute('stroke', i.style.strokeColor); p.setAttribute('stroke-width', i.style.strokeWidth);
+      el.append(p); el.style.cssText = `overflow:visible;width:1px;height:1px;left:${i.position.x}px;top:${i.position.y}px`; return el;
+    }
+    const el = document.createElement(i.image?.url ? 'img' : 'div');
+    if (i.type === 'SHAPE') { el.style.cssText = `width:${i.width}px;height:${i.height}px;left:${i.position.x - i.width / 2}px;top:${i.position.y - i.height / 2}px;border-radius:50%;background:${css(i.style.fillColor, i.style.fillOpacity)}`; return el; }
+    if (i.type === 'TEXT') { const t = i.text; el.textContent = t.plainText; el.style.cssText = `color:${t.style.fillColor};text-align:center;white-space:nowrap;width:${t.width}px;height:${t.height}px;line-height:${t.height}px;left:${i.position.x}px;top:${i.position.y}px;font:${t.style.fontWeight} ${t.style.fontSize}px/${t.height}px ${t.style.fontFamily}`; return el; }
     if (i.type === 'LABEL') { el.className = 'label'; el.textContent = i.text.plainText; el.style.left = i.position.x + 'px'; el.style.top = i.position.y + 8 + 'px'; el.style.fontSize = '12px'; return el; }
     const k = (150 / i.grid.dpi) * i.scale.x, w = i.image.width * k;
     Object.assign(el.style, { width: w + 'px', height: w + 'px', left: i.position.x - w / 2 + 'px', top: i.position.y - w / 2 + 'px', transform: `rotate(${i.rotation}deg)` });
@@ -39,13 +42,21 @@ function one(i) {
 }
 const changed = () => (draw(), emitTo('OBR_SCENE_ITEMS_SUBSCRIBE', 'OBR_SCENE_ITEMS_EVENT_CHANGE', { items: room.items }), {});
 const need = (f, p) => { if (f.client.role !== 'GM' && !room.permissions.includes(p)) throw new Error('no ' + p); };
+const keyOf = (f) => (f.client === clients.gm ? 'gm' : 'p1');
+const localChanged = (f) => (draw(), emitTo('OBR_SCENE_LOCAL_SUBSCRIBE', 'OBR_SCENE_LOCAL_EVENT_CHANGE', { items: local[keyOf(f)] }, f.client), {});
 const api = {
+  OBR_PLAYER_GET_CONNECTION_ID: (_, f) => ({ connectionId: f.client.connectionId }),
+  OBR_PARTY_GET_PLAYERS: (_, f) => ({ players: [...Object.values(clients).filter((c) => c !== f.client && !(room.gmAway && c === clients.gm)).map(player), ...room.guests] }),
+  OBR_SCENE_LOCAL_GET_ALL_ITEMS: (_, f) => ({ items: local[keyOf(f)] }),
+  OBR_SCENE_LOCAL_ADD_ITEMS: ({ items }, f) => { const k = keyOf(f), ids = new Set(items.map((i) => i.id)); local[k] = [...local[k].filter((i) => !ids.has(i.id)), ...items]; return localChanged(f); },
+  OBR_SCENE_LOCAL_DELETE_ITEMS: ({ ids }, f) => { const k = keyOf(f); local[k] = local[k].filter((i) => !ids.includes(i.id)); return localChanged(f); },
+  OBR_SCENE_ITEMS_GET_ITEMS: ({ ids }) => ({ items: room.items.filter((i) => ids.includes(i.id)) }),
   OBR_PLAYER_GET_ROLE: (_, f) => ({ role: f.client.role }),
   OBR_PLAYER_GET_SELECTION: (_, f) => ({ selection: f.client.selection }),
   OBR_ROOM_GET_PERMISSIONS: () => ({ permissions: room.permissions }),
-  OBR_BROADCAST_SEND_MESSAGE: ({ channel, data }, f) => (frames.filter((x) => x.subs.has('b:' + channel)).forEach((x) => post(x, `OBR_BROADCAST_MESSAGE_${channel}`, { data, connectionId: f.client.connectionId })), {}),
+  OBR_BROADCAST_SEND_MESSAGE: ({ channel, data, options }, f, destination = options?.destination) => (frames.filter((x) => x.subs.has('b:' + channel) && (destination !== 'REMOTE' || x.client !== f.client) && !(room.gmAway && x.client === clients.gm)).forEach((x) => post(x, `OBR_BROADCAST_MESSAGE_${channel}`, { data, connectionId: f.client.connectionId })), {}),
   OBR_NOTIFICATION_SHOW: ({ message, variant }, f) => (room.toasts.push([f.client.name, variant, message]), { id: 'n' }),
-  OBR_CONTEXT_MENU_CREATE: (d, f) => ((room.menus[f.client.name] = d), {}),
+  OBR_CONTEXT_MENU_CREATE: (d, f) => ((room.menus[`${f.client.name} ${d.icons[0].label} ${d.icons[0].filter.roles ?? ''}`.trim()] = d), {}),
   OBR_SCENE_GRID_GET_DPI: () => ({ dpi: 150 }),
   OBR_SCENE_IS_READY: () => ({ ready: true }),
   OBR_SCENE_ITEMS_GET_ALL_ITEMS: () => ({ items: room.items }),
@@ -71,15 +82,18 @@ addEventListener('message', (e) => {
 });
 window.select = (key, ids) => { const c = clients[key]; c.selection = ids; emitTo('OBR_PLAYER_SUBSCRIBE', 'OBR_PLAYER_EVENT_CHANGE', { player: player(c) }, c); };
 window.setPermissions = (permissions) => { room.permissions = permissions; emitTo('OBR_ROOM_PERMISSIONS_SUBSCRIBE', 'OBR_ROOM_PERMISSIONS_EVENT_CHANGE', { permissions }); };
-window.forge = (data) => emitTo('b:io.github.e1984.status-badges/share', 'OBR_BROADCAST_MESSAGE_io.github.e1984.status-badges/share', { data, connectionId: 'c-p1' });
+window.forge = (data, channel = 'share') => emitTo(`b:io.github.e1984.status-badges/${channel}`, `OBR_BROADCAST_MESSAGE_io.github.e1984.status-badges/${channel}`, { data, connectionId: 'c-p1' });
 window.staleArt = (id) => { room.items.filter((i) => i.attachedTo === id).forEach((i) => { i.image = { ...i.image, url: i.image.url.split('?')[0] }; }); changed(); };
 window.resize = (id, scale, rotation) => { const i = room.items.find((x) => x.id === id); i.scale = { x: scale, y: scale }; i.rotation = rotation; changed(); };
+window.statBubbles = (on) => { for (const k in local) { local[k] = local[k].filter((i) => !/-(health|ac)-background$/.test(i.id)); if (on) local[k].push({ ...room.items[0], id: 't1-health-background', layer: 'ATTACHMENT', type: 'NONE', image: { width: 1, url: '' } }); localChanged({ client: clients[k] }); } };
 window.open_ = (key, kind, url) => {
   const el = document.createElement('iframe');
   el.className = kind; el.name = `${key}-${kind}`;
   document.body.append(el);
   const f = { client: clients[key], win: el.contentWindow, subs: new Set() };
   frames.push(f);
+  const menu = Object.values(room.menus).find((m) => m.embed.url === url && (m.icons[0].filter.roles ?? [clients[key].role]).includes(clients[key].role));
+  if (menu) el.style.height = `${menu.embed.height}px`;
   el.onload = () => post(f, 'OBR_READY', { ref: 'r', userId: f.client.id });
   const u = new URL(url); u.searchParams.set('obrref', ref); el.src = u;
 };

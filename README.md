@@ -1,6 +1,6 @@
 # Status Badges
 
-An [Owlbear Rodeo](https://www.owlbear.app) extension. Right-click a token to add D&D 5e condition badges, and read what each one does under the 2024 or 2014 rules.
+An [Owlbear Rodeo](https://www.owlbear.app) extension. Right-click a token to track its hit points and AC, add D&D 5e condition badges, and read what each one does under the 2024 or 2014 rules.
 
 ## Install
 
@@ -10,7 +10,17 @@ In your [Owlbear profile](https://www.owlbear.app/profile), choose **Add Extensi
 https://e1984.github.io/status-badges/manifest.json
 ```
 
-Then turn it on for your room. Players don't install anything. To let them change badges, allow them to create, update and delete attachments in Player Permissions.
+Then turn it on for your room. Players don't install anything, and need no extra permissions while a GM is in the room.
+
+## Hit points and AC
+
+**Edit Stats** sets HP, max HP, temporary HP and AC. Type a number, or `+5` or `-7` to change it. **Damage** and **Heal** work on everything selected: damage uses up temporary HP first, and healing stops at the maximum.
+
+Anyone can change HP and temporary HP. Players can also change max HP, AC and conditions until the GM unticks that for a token. The GM can hide a token's numbers too: the map shows them to the GM alone, with an amber edge, while players' damage and healing still count.
+
+Stats already on tokens from [Stat Bubbles for D&D](https://github.com/SeamusFinlayson/Bubbles-for-Owlbear-Rodeo) carry over. Turn that extension off for the room, or both will offer an **Edit Stats** menu. While it's on, its own bars show in place of these.
+
+While a GM is in the room, their browser makes every change, so two people's changes can't overwrite each other. Without one, players need Owlbear's permission to update characters or attachments.
 
 ## Development
 

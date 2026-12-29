@@ -1,10 +1,10 @@
 {
   "name": "Status Badges",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "manifest_version": 1,
   "author": "e1984",
   "icon": "/icon.svg",
-  "description": "Right-click any token to attach condition badges with instant 2024/2014 rules lookup.",
+  "description": "Hit points, AC and condition badges for any token, with instant 2024/2014 rules lookup.",
   "background_url": "/background.html",
   "action": { "title": "Status Badges", "icon": "/toolbar.svg", "popover": "/", "height": 420, "width": 320 }
 }

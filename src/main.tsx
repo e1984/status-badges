@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 
 const root = createRoot(document.getElementById('root')!);
-const menu = new URLSearchParams(location.search).get('mode') === 'menu';
-if (OBR.isAvailable) OBR.onReady(() => root.render(<App menu={menu} />));
+const mode = new URLSearchParams(location.search).get('mode');
+const view = mode === 'menu' || mode === 'stats' ? mode : 'panel';
+if (OBR.isAvailable) OBR.onReady(() => root.render(<App view={view} />));
 else root.render(<p className="p-4">Status Badges runs inside Owlbear Rodeo. Add it there with this site's manifest.json link.</p>);

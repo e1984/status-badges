@@ -3,9 +3,9 @@ import { CONDITIONS, type ConditionId } from '../data/conditions';
 import { badgeUrl } from '../env';
 
 type On = boolean | 'mixed';
-interface Props { stateOf: (id: ConditionId) => On; onPick: (id: ConditionId) => void; disabled?: boolean }
+interface Props { stateOf: (id: ConditionId) => On; onPick: (id: ConditionId) => void }
 
-export function ConditionPicker({ stateOf, onPick, disabled }: Props) {
+export function ConditionPicker({ stateOf, onPick }: Props) {
   const [near, setNear] = useState<string | null>(null);
   return (
     <div onMouseLeave={() => setNear(null)}>
@@ -13,8 +13,8 @@ export function ConditionPicker({ stateOf, onPick, disabled }: Props) {
         {CONDITIONS.map((c) => {
           const on = stateOf(c.id);
           return (
-            <button key={c.id} aria-label={c.name} aria-pressed={on} disabled={disabled} onClick={() => onPick(c.id)} onMouseEnter={() => setNear(c.name)} onFocus={() => setNear(c.name)}
-              className={`flex aspect-square max-h-14 w-full items-center justify-center rounded-md border-2 ${on === true ? 'border-amber bg-panel' : on === 'mixed' ? 'border-dashed border-amber' : 'border-transparent hover:not-disabled:bg-panel'}`}>
+            <button key={c.id} aria-label={c.name} aria-pressed={on} onClick={() => onPick(c.id)} onMouseEnter={() => setNear(c.name)} onFocus={() => setNear(c.name)}
+              className={`flex aspect-square max-h-14 w-full items-center justify-center rounded-md border-2 ${on === true ? 'border-amber bg-panel' : on === 'mixed' ? 'border-dashed border-amber' : 'border-transparent hover:bg-panel'}`}>
               <img src={badgeUrl(c)} alt="" className={`size-9 max-w-full ${on ? '' : 'opacity-80'}`} />
             </button>
           );

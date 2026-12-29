@@ -44,9 +44,10 @@ try {
   await room(() => window.forge({ conditionId: '<b>made up</b>', ruleset: 'x' }));
   step('with nothing selected it is a rules reference, and sharing reaches everyone');
 
-  await until('menu', () => room(() => window.room.menus.Greta));
-  const menu = await room(() => window.room.menus.Greta);
-  assert.deepEqual(menu.icons[0].filter.every.map((f) => f.value), ['CHARACTER', 'IMAGE']);
+  await until('menus', () => room(() => Object.keys(window.room.menus).length === 6));
+  const menus = await room(() => window.room.menus);
+  const menu = menus['Greta Conditions'];
+  assert.deepEqual(menu.icons[0].filter.every.map((f) => f.value), ['IMAGE', 'CHARACTER', 'MOUNT']);
   await room(() => window.select('gm', ['t1']));
   await room((url) => window.open_('gm', 'menu', url), menu.embed.url);
   const m = page.frameLocator('iframe[name="gm-menu"]');
@@ -116,17 +117,122 @@ try {
   await until('art refreshed', () => room(() => window.room.items.filter((i) => i.attachedTo === 't2').every((i) => /\?v=\w{8}$/.test(i.image.url))));
   step('badges already on tokens switch to new artwork');
 
+  // --- Stats
+  const STORE = 'com.owlbear-rodeo-bubbles-extension/metadata';
+  const stats = (id) => room(([id, S]) => { const m = window.room.items.find((i) => i.id === id).metadata[S] ?? {}; return [m.health, m['max health'], m['temporary health'], m['armor class']].map((n) => n ?? 0).join(); }, [id, STORE]);
+  const reads = (id, want) => until(`${id} at ${want}`, async () => (await stats(id)) === want);
+  const drawn = (who, id) => room(([who, id]) => window.local[who].filter((i) => i.attachedTo === id && i.type === 'TEXT').map((i) => i.text.plainText).join(), [who, id]);
+  const draws = (who, id, want) => until(`${who} sees ${want} on ${id}`, async () => (await drawn(who, id)) === want);
+  const [sg, sp] = ['gm', 'p1'].map((k) => page.frameLocator(`iframe[name="${k}-stats"]`));
+  await page.evaluate(() => document.querySelector('iframe.menu').remove());
+  await room(([a, b]) => { window.open_('gm', 'stats', a); window.open_('p1', 'stats', b); }, [menus['Greta Edit Stats GM'].embed.url, menus['Pip Edit Stats PLAYER'].embed.url]);
+  const type = async (f, label, text) => { await f.getByLabel(label, { exact: true }).fill(text); await f.getByLabel(label, { exact: true }).press('Enter'); };
+  const hit = async (f, n, how) => { await f.getByLabel('Amount of damage or healing').fill(String(n)); await btn(f, how).click(); };
+
+  await room(() => window.select('gm', ['t1']));
+  await type(sg, 'Max HP', '38');
+  await reads('t1', '38,38,0,0');
+  await type(sg, 'AC', '16');
+  await type(sg, 'Temp HP', '5');
+  await draws('gm', 't1', '38/38,16,5');
+  await draws('p1', 't1', '38/38,16,5');
+  await type(sg, 'HP', '-8');
+  await reads('t1', '35,38,0,16');
+  await draws('p1', 't1', '35/38,16');
+  await sg.getByLabel('AC', { exact: true }).fill('99');
+  await sg.getByLabel('AC', { exact: true }).press('Escape');
+  assert.equal(await sg.getByLabel('AC', { exact: true }).inputValue(), '16');
+  step('typing stats draws them for everyone, damage uses up temporary HP first, and Escape cancels');
+
+  await room(() => window.setPermissions([]));
   await room(() => window.select('p1', ['t1']));
-  await p1.getByText('ask the GM to let players').waitFor();
-  await p1.getByText('Disadvantage on attacks and ability checks.').waitFor();
-  assert.equal(await btn(p1, 'Remove Poisoned').count() + await btn(p1, 'Pin Poisoned rule on the map').count(), 0);
-  await room(() => window.setPermissions(['ATTACHMENT_CREATE', 'ATTACHMENT_UPDATE', 'ATTACHMENT_DELETE']));
+  await hit(sp, 10, 'Damage');
+  await reads('t1', '25,38,0,16');
+  await type(sp, 'AC', '17');
+  await reads('t1', '25,38,0,17');
+  await btn(p1, 'Remove Prone').waitFor();
   await btn(p1, 'Remove Poisoned').click();
   await has('t1', 'exhaustion3,prone');
-  await btn(p1, 'Remove all conditions').click();
-  await has('t1', '');
-  step('players can always read; they can change badges only with permission');
-  assert.equal(await room(() => window.room.toasts.length), 2);
+  await btn(p1, 'Raise Exhaustion level').click();
+  await has('t1', 'exhaustion4,prone');
+  assert.equal(await btn(p1, 'Pin Prone rule on the map').count() + await sp.getByLabel('Players can edit conditions').count(), 0);
+  step('a player with no permissions at all edits stats and conditions through the GM');
+
+  await sg.getByLabel('Players can edit max HP and AC').click();
+  await sg.getByLabel('Players can edit conditions').click();
+  await until('AC locked', () => sp.getByLabel('AC', { exact: true }).isDisabled());
+  await p1.getByText('The GM has locked conditions here.').waitFor();
+  assert.equal(await btn(p1, 'Remove Prone').count(), 0);
+  await type(sp, 'HP', '30');
+  await reads('t1', '30,38,0,17');
+  const ask = (job) => room((job) => window.forge({ request: 'x', ids: ['t1'], job }, 'ask'), job);
+  for (const job of [{ do: 'set', stat: 'ac', to: '1' }, { do: 'clear' }, { do: 'lock', lock: 'stats', on: false }]) await ask(job);
+  await hit(sp, 5, 'Heal');
+  await reads('t1', '35,38,0,17');
+  await has('t1', 'exhaustion4,prone');
+  step('locks hold, even against a doctored request, and health stays open to everyone');
+
+  await sg.getByLabel('Players can see HP and AC').click();
+  await draws('p1', 't1', '');
+  await draws('gm', 't1', '35/38,17');
+  await sp.getByText('The GM is hiding these numbers.').waitFor();
+  assert.equal(await sp.getByLabel('HP', { exact: true }).count(), 0);
+  await hit(sp, 5, 'Damage');
+  await reads('t1', '30,38,0,17');
+  await shot('stats-hidden', 'iframe[name="p1-stats"]');
+  step('hidden numbers leave the players’ map and menu, but their damage still counts');
+
+  await room(() => window.select('gm', ['t2', 't3']));
+  await type(sg, 'Max HP', '60');
+  await reads('t3', '60,60,0,0');
+  await room(() => { window.room.guests.push({ connectionId: 'a-first', role: 'GM' }); });
+  await room(() => window.select('p1', ['t3']));
+  await hit(sp, 9, 'Damage');
+  await room(() => new Promise((r) => setTimeout(r, 400)));
+  assert.equal(await stats('t3'), '60,60,0,0');
+  await room(() => { window.room.guests.length = 0; });
+  await until('told', async () => (await room(() => window.room.toasts.some((t) => t[0] === 'Pip' && t[2].startsWith('No answer from the GM')))));
+  for (let i = 0; i < 6; i++) {
+    for (const f of [sp, sg]) await f.getByLabel('Amount of damage or healing').fill('2');
+    await Promise.all([btn(sp, 'Damage').click(), btn(sg, 'Damage').click()]);
+  }
+  await reads('t3', '36,60,0,0');
+  await reads('t2', '48,60,0,0');
+  step('several tokens change together, two people’s hits both count, and with two GMs only one answers');
+
+  await room(() => window.setPermissions(['CHARACTER_UPDATE']));
+  await room(() => { window.room.gmAway = true; });
+  await hit(sp, 1, 'Damage');
+  await reads('t3', '35,60,0,0');
+  await room(() => window.setPermissions([]));
+  await hit(sp, 1, 'Damage');
+  await until('told the GM is needed', () => room(() => window.room.toasts.some((t) => t[2].startsWith('The GM needs to be in the room'))));
+  await room(() => { window.room.gmAway = false; });
+  step('with no GM in the room, a player who may edit tokens still can, and others are told why not');
+
+  for (const n of ['t1', 't2', 't3']) await room((n) => window.select('gm', [n]), n);
+  await room(() => window.select('gm', ['t2']));
+  await type(sg, 'AC', '11');
+  await type(sg, 'Temp HP', '112');
+  await draws('gm', 't2', '48/60,11,112');
+  await shot('stats', 'iframe[name="gm-stats"]');
+  await shot('stats-player', 'iframe[name="p1-stats"]');
+  await shot('panel-stats', 'iframe[name="gm-pop"]');
+  await shot('map-stats', '#map');
+  for (const k of ['gm', 'p1']) {
+    const spare = await page.frame({ name: `${k}-stats` }).evaluate(() => innerHeight - document.querySelector('main').getBoundingClientRect().bottom);
+    assert.ok(spare >= 0 && spare < 14, `${k} menu has ${spare}px to spare`);
+  }
+
+  await room(() => window.statBubbles(true));
+  await draws('gm', 't1', '');
+  await draws('p1', 't1', '');
+  await gm.getByText('Stat Bubbles is still on in this room').waitFor();
+  await room(() => window.statBubbles(false));
+  await draws('gm', 't1', '30/38,17');
+  step('where Stat Bubbles is on, its bars are left to it and the GM is told');
+
+  assert.ok(await room(() => !window.room.toasts.some((t) => t[2].includes('made up'))));
   assert.deepEqual(errors, []);
   step('no errors, and a forged share was ignored');
 } catch (e) {

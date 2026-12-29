@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import OBR, { type Item } from '@owlbear-rodeo/sdk';
 import type { Ruleset } from './data/conditions';
-import { mayEdit, readTokens, type TokenState } from './obr/badgeManager';
+import { readTokens, type TokenState } from './obr/badgeManager';
+import { drawnByStatBubbles } from './obr/bars';
+import { Refused } from './obr/jobs';
 
 /** The selected tokens and what's on them, kept up to date */
 export function useTokens(): TokenState[] {
@@ -17,17 +19,24 @@ export function useTokens(): TokenState[] {
   return readTokens(items, selection);
 }
 
-export function useRights() {
-  const [rights, setRights] = useState({ edit: false, isGM: false, loaded: false });
+export function useIsGM() {
+  const [isGM, set] = useState(false);
   useEffect(() => {
-    const load = async () => {
-      const [edit, role] = await Promise.all([mayEdit(), OBR.player.getRole()]);
-      setRights({ edit, isGM: role === 'GM', loaded: true });
-    };
-    void load();
-    return OBR.room.onPermissionsChange(() => void load());
+    void OBR.player.getRole().then((r) => set(r === 'GM'));
+    return OBR.player.onChange((p) => set(p.role === 'GM'));
   }, []);
-  return rights;
+  return isGM;
+}
+
+/** Whether the Stat Bubbles extension is drawing its own bars here too */
+export function useStatBubbles() {
+  const [there, set] = useState(false);
+  useEffect(() => {
+    const look = (items: Item[]) => set(drawnByStatBubbles(items).size > 0);
+    void OBR.scene.isReady().then((ready) => { if (ready) void OBR.scene.local.getItems().then(look); });
+    return OBR.scene.local.onChange(look);
+  }, []);
+  return there;
 }
 
 const KEY = 'status-badges-ruleset';
@@ -52,7 +61,7 @@ export function useRuleset() {
 let queue: Promise<unknown> = Promise.resolve();
 export const useRun = () => (job: () => Promise<unknown>) => {
   queue = queue.then(job).catch((e) => {
-    console.error('[Status Badges]', e);
-    void OBR.notification.show("That didn't save. Check that a scene is open and that you're allowed to change attachments.", 'ERROR');
+    if (!(e instanceof Refused)) console.error('[Status Badges]', e);
+    void OBR.notification.show(e instanceof Refused ? e.message : "That didn't save. Check that a scene is open, then try again.", 'ERROR');
   });
 };

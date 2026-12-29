@@ -1,7 +1,8 @@
-import OBR, { buildImage, buildLabel, isImage, type AttachmentBehavior, type Image, type Item } from '@owlbear-rodeo/sdk';
+import OBR, { buildImage, buildLabel, type AttachmentBehavior, type Image, type Item } from '@owlbear-rodeo/sdk';
 import { clampLevel, isCondition, oneLine, titleOf, type ConditionId, type Ruleset } from '../data/conditions';
 import { badgeUrl, ID } from '../env';
 import { frameOf, layout, under, wrap } from './layout';
+import { isToken } from './stats';
 
 export const DATA_KEY = `${ID}/data`;
 const PIN_KEY = `${ID}/pin`;
@@ -20,7 +21,6 @@ const dataOf = (i: Item): Active | null => {
   return d.conditionId === 'exhaustion' ? { id: d.conditionId, level: clampLevel(d.level) } : { id: d.conditionId };
 };
 const pinOf = (i: Item) => i.metadata[PIN_KEY] as Pin | undefined;
-const isToken = (i: Item): i is Image => i.layer === 'CHARACTER' && isImage(i);
 
 /** Two people adding the same condition at once can leave a double; only the first counts. */
 const badgesOn = (items: Item[], tokenId: string) => {
@@ -45,9 +45,6 @@ export function readTokens(items: Item[], ids: string[]): TokenState[] {
 }
 
 export const tokenName = (t: Image) => t.text?.plainText?.trim() || t.name || 'Token';
-
-const NEEDED = ['ATTACHMENT_CREATE', 'ATTACHMENT_UPDATE', 'ATTACHMENT_DELETE'] as const;
-export const mayEdit = async () => (await Promise.all(NEEDED.map((p) => OBR.player.hasPermission(p)))).every(Boolean);
 
 type Change = (now: { active: Active[]; pin: Pin | null }) => { active: Active[]; pin: Pin | null };
 
