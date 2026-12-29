@@ -170,7 +170,22 @@ try {
   await hit(sp, 5, 'Heal');
   await reads('t1', '35,38,0,17');
   await has('t1', 'exhaustion4,prone');
-  step('locks hold, even against a doctored request, and health stays open to everyone');
+  // A hidden token can't be changed by a player who somehow knows its id
+  await room(() => { window.room.items.find((i) => i.id === 't1').visible = false; });
+  await ask({ do: 'damage', by: 9 });
+  await page.waitForTimeout(300);
+  await reads('t1', '35,38,0,17');
+  await room(() => { window.room.items.find((i) => i.id === 't1').visible = true; });
+  // Nor can a player answer in the GM's place
+  await room(() => { window.faked = 0; window.onAsk = (request) => { window.faked++; window.forge({ request, error: 'Fooled you' }, 'answer'); }; });
+  await hit(sp, 1, 'Damage');
+  await reads('t1', '34,38,0,17');
+  assert.equal(await sp.getByText('Fooled you').count(), 0);
+  assert.ok(!(await room(() => window.room.toasts?.some((t) => String(t).includes('Fooled you')))));
+  assert.equal(await room(() => { window.onAsk = null; return window.faked; }), 1);
+  await hit(sp, 1, 'Heal');
+  await reads('t1', '35,38,0,17');
+  step('locks hold, even against doctored requests and answers, and health stays open to everyone');
 
   await sg.getByLabel('Players can see HP and AC').click();
   await draws('p1', 't1', '');

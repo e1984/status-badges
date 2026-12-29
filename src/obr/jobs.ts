@@ -81,6 +81,12 @@ async function mayDirectly(items: Item[], job: Job) {
   return items.every((i) => has.has(`${i.layer}_UPDATE` as Permission) && (!has.has('CHARACTER_OWNER_ONLY') || i.createdUserId === OBR.player.id));
 }
 
+/** Owlbear says who sent a message, so a player can't claim to be the GM */
+async function sentByGM(connectionId: string) {
+  const [me, role, others] = await Promise.all([OBR.player.getConnectionId(), OBR.player.getRole(), OBR.party.getPlayers()]);
+  return connectionId === me ? role === 'GM' : others.some((p) => p.connectionId === connectionId && p.role === 'GM');
+}
+
 function ask(ids: string[], job: Job) {
   const request = crypto.randomUUID();
   return new Promise<void>((resolve, reject) => {
@@ -91,9 +97,10 @@ function ask(ids: string[], job: Job) {
       else resolve();
     };
     const timer = setTimeout(() => finish("No answer from the GM's browser. Check the token before trying again."), 6000);
-    const stop = OBR.broadcast.onMessage(ANSWER, ({ data }) => {
+    const stop = OBR.broadcast.onMessage(ANSWER, async ({ data, connectionId }) => {
       const answer = data as { request?: unknown; error?: string } | undefined;
-      if (answer?.request === request) finish(answer.error);
+      // Everyone in the room sees the request, so another player could try to answer it
+      if (answer?.request === request && (await sentByGM(connectionId))) finish(answer.error);
     });
     OBR.broadcast.sendMessage(ASK, { request, ids, job }, { destination: 'ALL' }).catch(() => finish("That couldn't be sent. Try again."));
   });
@@ -130,11 +137,10 @@ export function listenForJobs() {
       if ((await OBR.player.getRole()) !== 'GM') return;
       const [me, others] = await Promise.all([OBR.player.getConnectionId(), OBR.party.getPlayers()]);
       if (others.some((p) => p.role === 'GM' && p.connectionId < me)) return;
-      // Owlbear says who sent it, so a player can't claim to be the GM
-      const fromGM = connectionId === me || others.some((p) => p.connectionId === connectionId && p.role === 'GM');
+      const fromGM = await sentByGM(connectionId);
       let error: string | undefined;
       try {
-        const open = (await OBR.scene.items.getItems(ids as string[])).filter((i) => isToken(i) && (fromGM || allowed(i, job)));
+        const open = (await OBR.scene.items.getItems(ids as string[])).filter((i) => isToken(i) && (fromGM || (i.visible && allowed(i, job)))); // Players can't touch what's hidden from them
         if (open.length) await run(open.map((i) => i.id), job);
         else error = LOCKED;
       } catch (e) {

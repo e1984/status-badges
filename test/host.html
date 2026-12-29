@@ -54,7 +54,7 @@ const api = {
   OBR_PLAYER_GET_ROLE: (_, f) => ({ role: f.client.role }),
   OBR_PLAYER_GET_SELECTION: (_, f) => ({ selection: f.client.selection }),
   OBR_ROOM_GET_PERMISSIONS: () => ({ permissions: room.permissions }),
-  OBR_BROADCAST_SEND_MESSAGE: ({ channel, data, options }, f, destination = options?.destination) => (frames.filter((x) => x.subs.has('b:' + channel) && (destination !== 'REMOTE' || x.client !== f.client) && !(room.gmAway && x.client === clients.gm)).forEach((x) => post(x, `OBR_BROADCAST_MESSAGE_${channel}`, { data, connectionId: f.client.connectionId })), {}),
+  OBR_BROADCAST_SEND_MESSAGE: ({ channel, data, options }, f, destination = options?.destination) => (channel.endsWith('/ask') && window.onAsk?.(data.request), frames.filter((x) => x.subs.has('b:' + channel) && (destination !== 'REMOTE' || x.client !== f.client) && !(room.gmAway && x.client === clients.gm)).forEach((x) => post(x, `OBR_BROADCAST_MESSAGE_${channel}`, { data, connectionId: f.client.connectionId })), {}),
   OBR_NOTIFICATION_SHOW: ({ message, variant }, f) => (room.toasts.push([f.client.name, variant, message]), { id: 'n' }),
   OBR_CONTEXT_MENU_CREATE: (d, f) => ((room.menus[`${f.client.name} ${d.icons[0].label} ${d.icons[0].filter.roles ?? ''}`.trim()] = d), {}),
   OBR_SCENE_GRID_GET_DPI: () => ({ dpi: 150 }),
